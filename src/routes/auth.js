@@ -1,0 +1,28 @@
+import { Router } from 'express'
+import rateLimit from 'express-rate-limit'
+import { validate } from '../middleware/validate.js'
+import { requireAuth } from '../middleware/auth.js'
+import * as c from '../controllers/auth.js'
+import * as v from '../validators/auth.js'
+
+const router = Router()
+
+// Batasi percobaan beruntun (brute force login / spam OTP).
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { status: 'fail', code: 'RATE_LIMITED', message: 'Too many attempts. Please try again in a few minutes.' },
+})
+router.use(authLimiter)
+
+router.post('/register', validate(v.registerSchema), c.register)
+router.post('/verify-otp', validate(v.verifyOtpSchema), c.verifyOtp)
+router.post('/resend-otp', validate(v.resendOtpSchema), c.resendOtp)
+router.post('/login', validate(v.loginSchema), c.login)
+router.post('/forgot-password', validate(v.forgotPasswordSchema), c.forgotPassword)
+router.post('/reset-password', validate(v.resetPasswordSchema), c.resetPassword)
+router.get('/me', requireAuth, c.me)
+
+export default router
