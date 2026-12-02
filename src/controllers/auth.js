@@ -7,7 +7,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { consumeOtp, issueOtp } from '../services/otp.js'
 import { sendOtpEmail } from '../services/mailer.js'
 
-const publicUser = (u) => ({ id: u.id, email: u.email, role: u.role })
+const publicUser = (u) => ({ id: u.id, email: u.email, role: u.role, name: u.name ?? null, phone: u.phone ?? null })
 
 const signAccessToken = (user) =>
   jwt.sign({ typ: 'access' }, env.jwtSecret, { subject: user.id, expiresIn: env.jwtExpiresIn })
@@ -133,3 +133,26 @@ export const resetPassword = asyncHandler(async (req, res) => {
 })
 
 export const me = asyncHandler(async (req, res) => ok(res, { data: { user: publicUser(req.user) } }))
+
+export const updateMe = asyncHandler(async (req, res) => {
+  const { name, phone } = req.body
+  const { rows } = await query(
+    `UPDATE users SET name = CASE WHEN $2::boolean THEN $3 ELSE name END,
+                      phone = CASE WHEN $4::boolean THEN $5 ELSE phone END, updated_at = now()
+      WHERE id = $1 RETURNING id, email, role, name, phone`,
+    [req.user.id, name !== undefined, name || null, phone !== undefined, phone || null]
+  )
+  ok(res, { data: { user: publicUser(rows[0]) } })
+})
+
+export const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, password } = req.body
+  const { rows } = await query('SELECT password_hash FROM users WHERE id = $1', [req.user.id])
+  if (!(await bcrypt.compare(currentPassword, rows[0].password_hash))) {
+    throw new AppError('Your current password is incorrect.', 400, {
+      code: 'INVALID_CREDENTIALS', errors: [{ field: 'currentPassword', message: 'Your current password is incorrect.' }],
+    })
+  }
+  await query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [req.user.id, await bcrypt.hash(password, 12)])
+  ok(res, { message: 'Password updated.' })
+})

@@ -18,6 +18,34 @@ for (const p of products) {
 }
 console.log(`✅ ${products.length} produk di-seed`)
 
+// FAQ awal untuk chatbot rule-based (tim DS bisa memperbaruinya lewat file data/faqs.seed.json).
+const faqs = JSON.parse(fs.readFileSync(new URL('../data/faqs.seed.json', import.meta.url), 'utf8'))
+for (const f of faqs) {
+  await pool.query(
+    `INSERT INTO faqs (id, question, answer, keywords) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (id) DO UPDATE SET question=$2, answer=$3, keywords=$4`,
+    [f.id, f.question, f.answer, f.keywords]
+  )
+}
+console.log(`✅ ${faqs.length} FAQ di-seed`)
+
+// Item game CONTOH untuk development (SEED_DEMO=true). Harga/stok asli harus dari admin by.Ficlo.
+if (process.env.SEED_DEMO === 'true') {
+  const { rows } = await pool.query('SELECT count(*)::int AS n FROM inventory_items')
+  if (rows[0].n === 0) {
+    const demo = [
+      ['Pink Rose (stem)', 'flower', 15000, 30, 'pink'], ['Red Rose (stem)', 'flower', 15000, 30, 'red'],
+      ['Sunflower (stem)', 'flower', 20000, 12, 'yellow'], ["Baby's Breath", 'filler', 10000, 25, 'white'],
+      ['Black Wrapping', 'wrapping', 20000, 15, 'black'], ['Pink Wrapping', 'wrapping', 20000, 15, 'pink'],
+      ['Satin Ribbon', 'ribbon', 8000, 40, 'pink'],
+    ]
+    for (const [name, type, price, stock, color] of demo) {
+      await pool.query('INSERT INTO inventory_items (name, type, price, stock, color) VALUES ($1,$2,$3,$4,$5)', [name, type, price, stock, color])
+    }
+    console.log(`✅ ${demo.length} item inventaris contoh dibuat (DEMO)`)
+  }
+}
+
 // Akun admin dibuat dari env (JANGAN hardcode password di repo).
 const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env
 if (ADMIN_EMAIL && ADMIN_PASSWORD) {

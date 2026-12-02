@@ -4,6 +4,7 @@ import { validate } from '../middleware/validate.js'
 import { requireAuth } from '../middleware/auth.js'
 import * as c from '../controllers/auth.js'
 import * as v from '../validators/auth.js'
+import { updateMeSchema } from '../validators/app.js'
 
 const router = Router()
 
@@ -24,5 +25,7 @@ router.post('/login', validate(v.loginSchema), c.login)
 router.post('/forgot-password', validate(v.forgotPasswordSchema), c.forgotPassword)
 router.post('/reset-password', validate(v.resetPasswordSchema), c.resetPassword)
 router.get('/me', requireAuth, c.me)
+router.patch('/me', requireAuth, validate(updateMeSchema), c.updateMe)
+router.post('/change-password', requireAuth, validate(v.changePasswordSchema), c.changePassword)
 
 export default router

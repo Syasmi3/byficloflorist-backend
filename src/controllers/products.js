@@ -2,7 +2,7 @@ import { query } from '../db/pool.js'
 import { AppError } from '../utils/AppError.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 
-const toProduct = (r) => ({
+export const toProduct = (r) => ({
   id: r.id,
   name: r.name,
   category: r.category,

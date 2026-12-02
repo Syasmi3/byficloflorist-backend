@@ -1,7 +1,7 @@
 {
   "name": "byficloflorist-backend",
   "version": "1.0.0",
-  "description": "",
+  "description": "REST API by.Ficlo Florist (Express + PostgreSQL)",
   "main": "src/server.js",
   "scripts": {
     "test": "node --test",
@@ -24,7 +24,12 @@
     "joi": "^18.3.2",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
+    "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

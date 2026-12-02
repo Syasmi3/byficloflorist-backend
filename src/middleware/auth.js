@@ -17,7 +17,7 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
   }
   if (payload.typ !== 'access') throw new AppError('Invalid token.', 401, { code: 'TOKEN_INVALID' })
 
-  const { rows } = await query('SELECT id, email, role FROM users WHERE id = $1 AND verified = TRUE', [payload.sub])
+  const { rows } = await query('SELECT id, email, role, name, phone FROM users WHERE id = $1 AND verified = TRUE', [payload.sub])
   if (!rows[0]) throw new AppError('Account not found.', 401, { code: 'TOKEN_INVALID' })
   req.user = rows[0]
   next()
@@ -29,4 +29,10 @@ export const requireRole = (...roles) => (req, _res, next) => {
     return next(new AppError('You do not have access to this resource.', 403, { code: 'FORBIDDEN' }))
   }
   next()
+}
+
+// Login opsional: bila ada token valid -> req.user terisi, bila tidak -> lanjut sebagai tamu.
+export const optionalAuth = (req, res, next) => {
+  if (!(req.headers.authorization ?? '').startsWith('Bearer ')) return next()
+  requireAuth(req, res, (err) => (err ? next() : next()))
 }

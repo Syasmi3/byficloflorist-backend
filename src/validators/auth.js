@@ -41,3 +41,8 @@ export const resetPasswordSchema = Joi.object({
   resetToken: Joi.string().required(),
   password,
 })
+
+export const changePasswordSchema = Joi.object({
+  currentPassword: Joi.string().max(72).required().messages({ 'string.empty': 'Current password is required.', 'any.required': 'Current password is required.' }),
+  password,
+})

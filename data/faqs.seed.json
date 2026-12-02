@@ -1,0 +1,22 @@
+[
+  { "id": "how-to-order", "question": "How do I order a bouquet from by.Ficlo?", "keywords": ["how to order", "how do i order", "place an order", "order a bouquet", "cara pesan", "cara order"],
+    "answer": "Pick a bouquet from the catalog, fill in the order form, then pay by BCA transfer and upload your proof of payment. Once our admin verifies it you'll get a digital receipt, and you can follow the status under My Orders." },
+  { "id": "cutoff", "question": "What is the order cut-off time?", "keywords": ["cut-off", "cutoff", "cut off", "same day", "same-day", "last minute", "jam berapa"],
+    "answer": "Orders placed before {{cutoff}} can be scheduled for today. Orders placed after that are scheduled from the next day." },
+  { "id": "payment", "question": "How do I pay?", "keywords": ["payment", "pay", "transfer", "bca", "bayar", "pembayaran"],
+    "answer": "We accept manual bank transfer to our BCA account. The exact amount (including a unique code) and account details are shown after you place your order. Upload your proof (JPG, PNG or PDF, max 5 MB) and our admin will verify it." },
+  { "id": "delivery-areas", "question": "What areas do you serve and which couriers do you use?", "keywords": ["delivery area", "areas", "deliver to", "courier", "kirim", "ongkir", "shipping", "jabodetabek"],
+    "answer": "We are based in Depok and deliver to the Depok, Jakarta, Bogor, Tangerang and Bekasi areas using instant couriers (Gojek, Grab or Lalamove). The shipping fee is shown in your order summary." },
+  { "id": "self-pickup", "question": "Can I pick up my order at the studio?", "keywords": ["pickup", "pick up", "pick-up", "ambil sendiri", "self pickup", "studio"],
+    "answer": "Yes! Choose \"pickup\" in the order form and collect your order at our studio in Cimanggis, Depok, on your chosen date." },
+  { "id": "artificial-vs-fresh", "question": "What is the difference between artificial and fresh flower bouquets?", "keywords": ["artificial", "fresh", "real flowers", "fake", "bedanya"],
+    "answer": "Fresh bouquets use real flowers with a natural fragrance that last about 3-5 days. Artificial bouquets use premium faux flowers that last forever as a keepsake." },
+  { "id": "fresh-lifespan", "question": "How long do fresh flowers last?", "keywords": ["how long", "last", "lifespan", "tahan", "awet"],
+    "answer": "Fresh flowers from by.Ficlo usually last 3 to 5 days, depending on care. Keep them in clean water, away from direct sun and heat." },
+  { "id": "graduation-colors", "question": "Can I customize the colors of a graduation bouquet?", "keywords": ["graduation", "wisuda", "custom color", "customize", "custom"],
+    "answer": "Yes! You can choose wrapping, ribbon and flower colors to match a graduation gown or the recipient's taste. You can also build your own in the Create Your Bouquet game, or note your request in the order form." },
+  { "id": "greeting-card", "question": "Is a greeting card included?", "keywords": ["greeting card", "card", "message", "kartu ucapan", "ucapan"],
+    "answer": "Yes, every bouquet comes with a free greeting card. Write the message you'd like in the note field of the order form." },
+  { "id": "out-of-stock", "question": "A product is out of stock. What can I do?", "keywords": ["out of stock", "sold out", "habis", "restock", "available", "stok"],
+    "answer": "Out-of-stock products can't be ordered. Check back later or try the Create Your Bouquet game, which only shows items that are currently available. You can also ask our admin on WhatsApp." }
+]

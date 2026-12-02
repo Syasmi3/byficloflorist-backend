@@ -9,6 +9,15 @@ export const errorHandler = (err, _req, res, _next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ status: 'fail', message: 'Invalid JSON body.', code: 'BAD_JSON' })
   }
+  if (err.name === 'MulterError') {
+    const tooBig = err.code === 'LIMIT_FILE_SIZE'
+    return res.status(tooBig ? 413 : 400).json({
+      status: 'fail',
+      code: tooBig ? 'FILE_TOO_LARGE' : 'INVALID_FILE',
+      message: tooBig ? 'File is too large.' : 'Invalid file upload.',
+      errors: [{ field: err.field ?? 'file', message: tooBig ? 'File is too large.' : 'Invalid file upload.' }],
+    })
+  }
   if (err instanceof AppError) {
     return res.status(err.status).json({
       status: 'fail',
