@@ -1,0 +1,89 @@
+import { api, adminToken, assert, makeProduct, query, register, setup, tag, test } from './helpers.js'
+
+setup()
+
+test('akun: validasi daftar, login salah, /me, ubah profil & kata sandi', async () => {
+  const bad = await api('POST', '/auth/register', { body: { email: 'x', password: 'short' } })
+  assert.equal(bad.status, 400)
+  assert.ok(bad.data.errors.some((e) => e.field === 'email'))
+  const email = `acc2-${tag}@test.local`
+  const token = await register(email, null)
+  const me = await api('GET', '/auth/me', { token })
+  assert.equal(me.d.user.role, 'customer')
+  assert.equal((await api('POST', '/auth/login', { body: { email, password: 'Wrong1234' } })).status, 401)
+
+  const upd = await api('PATCH', '/auth/me', { token, body: { name: 'Salsa Aulia', phone: '081234567890' } })
+  assert.equal(upd.d.user.name, 'Salsa Aulia')
+  assert.equal((await api('PATCH', '/auth/me', { token, body: { phone: '123' } })).status, 400)
+  assert.equal((await api('GET', '/me/dashboard', { token })).d.greetingName, 'Salsa Aulia')
+
+  assert.equal((await api('POST', '/auth/change-password', { token, body: { currentPassword: 'Salah1234', password: 'BaruLagi123' } })).status, 400)
+  assert.equal((await api('POST', '/auth/change-password', { token, body: { currentPassword: 'Passw0rd1', password: 'BaruLagi123' } })).status, 200)
+  assert.equal((await api('POST', '/auth/login', { body: { email, password: 'BaruLagi123' } })).status, 200)
+})
+
+test('chatbot: intent dari dataset AI, eskalasi WhatsApp, status pesanan milik sendiri', async () => {
+  const admin = await adminToken()
+  const faqs = (await api('GET', '/faqs')).d
+  assert.equal(faqs.items.length, 20)
+  assert.ok(faqs.items.every((f) => /^int-\d{3}$/.test(f.id)))
+
+  const ask = async (message, token) => (await api('POST', '/chat/message', { token, body: { message } })).d
+  const cut = await ask('cut-off pesan jam berapa?')
+  assert.equal(cut.faqId, 'int-010')
+  assert.match(cut.reply, /14\.00 WIB/)
+  assert.equal((await ask('bayarnya lewat apa kak?')).faqId, 'int-006')
+  assert.equal((await ask('Apa itu Create Your Bouquet?')).faqId, 'int-012')
+  assert.equal((await ask('ongkir ke bekasi berapa?')).faqId, 'int-018')
+  assert.equal((await ask('siapa presiden indonesia')).faqId, 'int-016')
+
+  // intent yang butuh admin menyertakan tautan WhatsApp; yang tidak butuh, tidak
+  const esc = await ask('bisa ambil sendiri di toko?')
+  assert.equal(esc.faqId, 'int-017')
+  assert.match(esc.whatsappUrl, /^https:\/\/wa\.me\/62/)
+  assert.equal(cut.whatsappUrl, undefined)
+
+  // tidak dikenal → serahkan ke admin
+  const unk = await ask('zzz qqq www')
+  assert.equal(unk.source, 'handoff')
+  assert.match(unk.whatsappUrl, /wa\.me/)
+  assert.equal((await api('POST', '/chat/message', { body: { message: '' } })).status, 400)
+
+  // tombol WhatsApp dimatikan di Pengaturan → tidak ada tautan
+  await api('PUT', '/admin/settings', { token: admin, body: { whatsappEnabled: false } })
+  assert.equal((await ask('zzz qqq www')).whatsappUrl, undefined)
+  await api('PUT', '/admin/settings', { token: admin, body: { whatsappEnabled: true } })
+
+  // cek status: tamu diminta login, pemilik melihat statusnya, orang lain tidak
+  const P = await makeProduct(admin)
+  const cust = await register(`chat-${tag}@test.local`, 'Chat')
+  const other = await register(`chat2-${tag}@test.local`, 'Chat2')
+  const { orderBody } = await import('./helpers.js')
+  const o = (await api('POST', '/orders', { token: cust, body: orderBody({ items: [{ productId: P.id }] }) })).d
+  assert.equal((await ask(`status ${o.orderNumber}`)).requiresLogin, true)
+  assert.match((await ask(`cek ${o.orderNumber} dong`, cust)).reply, /Menunggu Pembayaran/)
+  assert.match((await ask(`status ${o.orderNumber}`, other)).reply, /tidak ditemukan/)
+  assert.ok((await query('SELECT count(*)::int n FROM chat_logs')).rows[0].n > 0, 'percakapan tersimpan')
+})
+
+test('rekomendasi: validasi, hanya produk aktif & tersedia sesuai budget, riwayat inferensi tersimpan', async () => {
+  const admin = await adminToken()
+  assert.equal((await api('POST', '/recommendations', { body: {} })).status, 400)
+  assert.match((await api('POST', '/recommendations', { body: { budget: 350000 } })).data.errors[0].message, /tema atau acara/)
+  assert.match((await api('POST', '/recommendations', { body: {} })).data.errors.find((e) => e.field === 'budget').message, /budget/i)
+  const hidden = await makeProduct(admin, { price: 100000, occasion: ['graduation'], active: false })
+  const visible = await makeProduct(admin, { price: 100000, occasion: ['graduation'], stock: 5 })
+  const soldOut = await makeProduct(admin, { price: 100000, occasion: ['graduation'], stock: 0 })
+  const rec = (await api('POST', '/recommendations', { body: { budget: 350000, theme: 'wisuda', occasion: 'graduation' } })).d
+  assert.ok(rec.items.length > 0)
+  assert.ok(rec.items.every((p) => p.price <= 350000 && p.stock > 0 && p.active))
+  const ids = rec.items.map((p) => p.id)
+  assert.ok(!ids.includes(hidden.id) && !ids.includes(soldOut.id))
+  assert.equal(rec.source, 'rules')
+  const logs = (await query("SELECT count(*)::int n FROM ai_inference_logs WHERE kind = 'recommendation'")).rows[0].n
+  assert.ok(logs >= 1)
+  const none = (await api('POST', '/recommendations', { body: { budget: 10000, theme: 'wisuda' } })).d
+  assert.equal(none.items.length, 0)
+  assert.match(none.message, /Belum ada buket/)
+  void visible
+})

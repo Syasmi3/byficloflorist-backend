@@ -4,7 +4,7 @@
   "description": "REST API by.Ficlo Florist (Express + PostgreSQL)",
   "main": "src/server.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1 test/admin.test.js test/game.test.js test/misc.test.js test/orders.test.js test/shop.test.js",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "migrate": "node scripts/migrate.js",

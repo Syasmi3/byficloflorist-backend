@@ -204,3 +204,182 @@ CREATE TABLE IF NOT EXISTS ai_inference_logs (
   error      TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- =====================================================================
+-- Tahap 3: penyesuaian dengan desain Figma (idempotent)
+-- =====================================================================
+
+-- ---- produk: deskripsi, harga coret, galeri foto, tampil di katalog ----
+ALTER TABLE products ADD COLUMN IF NOT EXISTS description    TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS original_price INTEGER CHECK (original_price IS NULL OR original_price >= 0);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS images         JSONB   NOT NULL DEFAULT '[]';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS active         BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Ukuran (Small/Medium/Large) dengan harga & stok sendiri. Opsional: produk tanpa varian memakai harga/stok produk.
+CREATE TABLE IF NOT EXISTS product_variants (
+  id         SERIAL PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  key        TEXT NOT NULL,
+  label      TEXT NOT NULL,
+  stems      INTEGER,
+  price      INTEGER NOT NULL CHECK (price >= 0),
+  stock      INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (product_id, key)
+);
+
+-- ---- pengaturan toko ----
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS whatsapp_enabled     BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS assembly_fee         INTEGER NOT NULL DEFAULT 25000 CHECK (assembly_fee >= 0);
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS assembly_fee_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS unique_code_enabled  BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS unique_code_min      INTEGER NOT NULL DEFAULT 1   CHECK (unique_code_min >= 0);
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS unique_code_max      INTEGER NOT NULL DEFAULT 999 CHECK (unique_code_max <= 9999);
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS delivery_slots       JSONB   NOT NULL DEFAULT '["10:00–12:00","13:00–15:00","15:00–18:00"]';
+ALTER TABLE store_settings ALTER COLUMN payment_deadline_hours SET DEFAULT 24;
+-- Figma: batas waktu bayar 24 jam. Hanya mengubah nilai bawaan lama (6) yang belum pernah diubah admin.
+UPDATE store_settings SET payment_deadline_hours = 24 WHERE id = 1 AND payment_deadline_hours = 6;
+
+-- Zona tarif ongkir (diatur admin, bukan API kurir).
+CREATE TABLE IF NOT EXISTS shipping_zones (
+  id         SERIAL PRIMARY KEY,
+  name       TEXT NOT NULL,
+  area       TEXT NOT NULL,
+  keywords   TEXT[] NOT NULL DEFAULT '{}',
+  fee        INTEGER NOT NULL CHECK (fee >= 0),
+  active     BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- Tambahan opsional di checkout (boneka, kartu premium, lampu).
+CREATE TABLE IF NOT EXISTS add_ons (
+  id         SERIAL PRIMARY KEY,
+  name       TEXT NOT NULL,
+  price      INTEGER NOT NULL CHECK (price >= 0),
+  image      TEXT,
+  stock      INTEGER CHECK (stock IS NULL OR stock >= 0),   -- NULL = tanpa batas stok
+  active     BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- Template email notifikasi yang bisa diedit admin.
+CREATE TABLE IF NOT EXISTS email_templates (
+  key     TEXT PRIMARY KEY,
+  title   TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body    TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- ---- inventaris game ----
+ALTER TABLE inventory_items DROP CONSTRAINT IF EXISTS inventory_items_type_check;
+ALTER TABLE inventory_items DROP COLUMN IF EXISTS type;
+ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS category  TEXT NOT NULL DEFAULT 'Bunga fresh';
+ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS game_type TEXT NOT NULL DEFAULT 'main';
+ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS asset_key TEXT;
+ALTER TABLE inventory_items DROP CONSTRAINT IF EXISTS inventory_items_game_type_check;
+ALTER TABLE inventory_items ADD CONSTRAINT inventory_items_game_type_check
+  CHECK (game_type IN ('main','fill','leaf','wrapping','paper','ribbon','acc'));
+CREATE UNIQUE INDEX IF NOT EXISTS inventory_asset_key_idx ON inventory_items (asset_key) WHERE asset_key IS NOT NULL;
+
+ALTER TABLE files DROP CONSTRAINT IF EXISTS files_kind_check;
+ALTER TABLE files ADD CONSTRAINT files_kind_check CHECK (kind IN ('payment_proof','product_image','inventory_image'));
+
+ALTER TABLE bouquet_designs ADD COLUMN IF NOT EXISTS layout     JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE bouquet_designs ADD COLUMN IF NOT EXISTS thumbnail  TEXT;
+ALTER TABLE bouquet_designs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- ---- pesanan ----
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+UPDATE orders SET status = 'shipped'  WHERE status = 'ready';
+UPDATE orders SET status = 'rejected' WHERE status = 'payment_rejected';
+ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (status IN
+  ('pending_payment','awaiting_verification','rejected','processing','shipped','completed','expired','cancelled'));
+
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS zone_id          INTEGER;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS zone_name        TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_area    TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_slot    TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS card_message     TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS district_city    TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS postal_code      TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS landmark         TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS assembly_fee     INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS addons_total     INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_note     TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at       TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS completed_at     TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_locked     BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS design_id        UUID;
+
+ALTER TABLE order_items DROP CONSTRAINT IF EXISTS order_items_item_type_check;
+ALTER TABLE order_items ADD CONSTRAINT order_items_item_type_check CHECK (item_type IN ('product','inventory','addon'));
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS variant_key   TEXT;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS variant_label TEXT;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS color         TEXT;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS image         TEXT;
+
+ALTER TABLE order_status_logs ADD COLUMN IF NOT EXISTS actor_label TEXT;
+
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS sender_name   TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS transfer_date DATE;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS original_name TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS reject_code   TEXT;
+
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'order';
+
+-- ---- keranjang, alamat, wishlist, ulasan ----
+CREATE TABLE IF NOT EXISTS cart_items (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id  TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  variant_key TEXT NOT NULL DEFAULT '',
+  color       TEXT NOT NULL DEFAULT '',
+  qty         INTEGER NOT NULL CHECK (qty > 0),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, product_id, variant_key, color)
+);
+
+CREATE TABLE IF NOT EXISTS addresses (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label          TEXT NOT NULL DEFAULT 'Rumah',
+  recipient_name TEXT NOT NULL,
+  phone          TEXT NOT NULL,
+  street         TEXT NOT NULL,
+  district_city  TEXT NOT NULL,
+  postal_code    TEXT NOT NULL DEFAULT '',
+  landmark       TEXT NOT NULL DEFAULT '',
+  is_default     BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS addresses_user_idx ON addresses (user_id);
+
+CREATE TABLE IF NOT EXISTS wishlist_items (
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  order_id      UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  rating        INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment       TEXT NOT NULL DEFAULT '',
+  variant_label TEXT,
+  color         TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (product_id, user_id, order_id)
+);
+CREATE INDEX IF NOT EXISTS reviews_product_idx ON reviews (product_id, created_at DESC);
+
+-- ---- FAQ chatbot dari dataset tim AI ----
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS category   TEXT;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS variations TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS escalate   BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS active     BOOLEAN NOT NULL DEFAULT TRUE;

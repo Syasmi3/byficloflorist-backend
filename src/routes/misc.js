@@ -18,5 +18,5 @@ const router = Router()
 router.get('/faqs', chat.faqs)
 router.post('/chat/message', aiLimiter, optionalAuth, validate(chatSchema), chat.message)
 router.post('/recommendations', aiLimiter, optionalAuth, validate(recommendSchema), rec.recommend)
-router.get('/files/:id', validate(idParam, 'params'), files.productImage)
+router.get('/files/:id', validate(idParam, 'params'), files.publicImage)
 export default router

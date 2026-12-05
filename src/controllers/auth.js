@@ -91,6 +91,17 @@ export const login = asyncHandler(async (req, res) => {
   ok(res, { data: { token: signAccessToken(user), user: publicUser(user) } })
 })
 
+// Login khusus halaman admin: akun non-admin ditolak 403 ("Akses ditolak").
+export const adminLogin = asyncHandler(async (req, res) => {
+  const { email, password } = req.body
+  const user = await findUser(email)
+  const hash = user?.password_hash ?? '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali'
+  const match = await bcrypt.compare(password, hash)
+  if (!user || !match) throw new AppError('Email atau kata sandi salah.', 401, { code: 'INVALID_CREDENTIALS' })
+  if (!user.verified || user.role !== 'admin') throw new AppError('Akses ditolak. Halaman ini khusus admin.', 403, { code: 'FORBIDDEN' })
+  ok(res, { data: { token: signAccessToken(user), user: publicUser(user) } })
+})
+
 export const forgotPassword = asyncHandler(async (req, res) => {
   const { email } = req.body
   const user = await findUser(email)

@@ -10,6 +10,7 @@ import orderRoutes from './routes/orders.js'
 import notificationRoutes from './routes/notifications.js'
 import adminRoutes from './routes/admin.js'
 import gameRoutes from './routes/game.js'
+import shopRoutes from './routes/shop.js'
 import miscRoutes from './routes/misc.js'
 import { errorHandler, notFound } from './middleware/errorHandler.js'
 import { AppError } from './utils/AppError.js'
@@ -52,6 +53,7 @@ app.use('/api/v1/notifications', notificationRoutes)
 app.use('/api/v1/admin', adminRoutes)
 app.use('/api/v1/game', gameRoutes)
 app.use('/api/v1', miscRoutes)
+app.use('/api/v1', shopRoutes)
 
 app.use(notFound)
 app.use(errorHandler)

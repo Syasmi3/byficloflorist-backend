@@ -12,7 +12,9 @@ export const validate = (schema, source = 'body') => (req, _res, next) => {
       field: d.path.join('.'),
       message: d.message.replace(/"/g, ''),
     }))
-    return next(new AppError('Please check the highlighted fields.', 400, { code: 'VALIDATION_ERROR', errors }))
+    // Halaman auth di FE berbahasa Inggris; modul lain (pesanan, admin, game, dll.) mengikuti Figma berbahasa Indonesia.
+    const message = req.baseUrl.startsWith('/api/v1/auth') ? 'Please check the highlighted fields.' : 'Periksa kembali kolom yang ditandai.'
+    return next(new AppError(message, 400, { code: 'VALIDATION_ERROR', errors }))
   }
   if (source === 'query') {
     // Express 5: req.query read-only, simpan hasil di req.validatedQuery

@@ -11,5 +11,6 @@ router.use('/designs', requireAuth) // simpan desain wajib login
 router.post('/designs', validate(designSchema), c.saveDesign)
 router.get('/designs', c.listDesigns)
 router.get('/designs/:id', validate(idParam, 'params'), c.getDesign)
+router.put('/designs/:id', validate(idParam, 'params'), validate(designSchema), c.updateDesign)
 router.delete('/designs/:id', validate(idParam, 'params'), c.deleteDesign)
 export default router

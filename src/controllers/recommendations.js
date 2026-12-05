@@ -22,7 +22,7 @@ const terms = (text) => {
 
 // Cadangan berbasis aturan bila layanan Data Science mati/belum tersedia, supaya fitur tetap berfungsi.
 async function ruleBased({ budget, theme, occasion }, limit = 5) {
-  const { rows } = await query('SELECT * FROM products WHERE stock > 0 AND price <= $1', [budget])
+  const { rows } = await query('SELECT * FROM products WHERE active AND stock > 0 AND price <= $1', [budget])
   const wanted = terms(`${theme} ${occasion}`)
   return rows
     .map((p) => {
@@ -36,7 +36,7 @@ async function ruleBased({ budget, theme, occasion }, limit = 5) {
     .slice(0, limit)
     .map(({ p, hits, score }) => ({
       ...toProduct(p), score: Math.round(score * 10) / 10,
-      reason: `Within your budget and matches: ${hits.slice(0, 3).join(', ')}.`,
+      reason: `Sesuai budget dan cocok dengan: ${hits.slice(0, 3).join(', ')}.`,
     }))
 }
 
@@ -53,7 +53,7 @@ export const recommend = asyncHandler(async (req, res) => {
       const ranked = Array.isArray(out?.items) ? out.items : []
       const ids = ranked.map((r) => r.productId)
       // Harga & stok SELALU dari database kita, bukan dari layanan DS.
-      const { rows } = ids.length ? await query('SELECT * FROM products WHERE id = ANY($1::text[]) AND stock > 0 AND price <= $2', [ids, input.budget]) : { rows: [] }
+      const { rows } = ids.length ? await query('SELECT * FROM products WHERE id = ANY($1::text[]) AND active AND stock > 0 AND price <= $2', [ids, input.budget]) : { rows: [] }
       const byId = new Map(rows.map((r) => [r.id, r]))
       items = ranked.filter((r) => byId.has(r.productId)).map((r) => ({ ...toProduct(byId.get(r.productId)), score: r.score ?? null, reason: r.reason ?? null }))
       source = 'ds-service'
@@ -76,7 +76,7 @@ export const recommend = asyncHandler(async (req, res) => {
     status: 'success',
     data: {
       items, source, degraded,
-      message: items.length ? null : 'We could not find a bouquet for that budget and theme. Try a higher budget or a different theme.',
+      message: items.length ? null : 'Belum ada buket yang cocok untuk budget dan tema itu. Coba naikkan budget atau ganti tema.',
     },
   })
 })

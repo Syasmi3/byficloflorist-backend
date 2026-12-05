@@ -1,0 +1,198 @@
+[
+ {
+  "name": "Mawar",
+  "category": "Bunga fresh",
+  "gameType": "main",
+  "price": 15000,
+  "assetKey": "main-mawar"
+ },
+ {
+  "name": "Peony",
+  "category": "Bunga fresh",
+  "gameType": "main",
+  "price": 18000,
+  "assetKey": "main-peony"
+ },
+ {
+  "name": "Lily",
+  "category": "Bunga fresh",
+  "gameType": "main",
+  "price": 14000,
+  "assetKey": "main-lily"
+ },
+ {
+  "name": "Tulip",
+  "category": "Bunga fresh",
+  "gameType": "main",
+  "price": 12000,
+  "assetKey": "main-tulip"
+ },
+ {
+  "name": "Bunga Matahari",
+  "category": "Bunga fresh",
+  "gameType": "main",
+  "price": 13000,
+  "assetKey": "main-bunga-matahari"
+ },
+ {
+  "name": "Baby’s Breath",
+  "category": "Bunga pengisi",
+  "gameType": "fill",
+  "price": 8000,
+  "assetKey": "fill-babys-breath"
+ },
+ {
+  "name": "Solidago",
+  "category": "Bunga pengisi",
+  "gameType": "fill",
+  "price": 7000,
+  "assetKey": "fill-solidago"
+ },
+ {
+  "name": "Statice",
+  "category": "Bunga pengisi",
+  "gameType": "fill",
+  "price": 7000,
+  "assetKey": "fill-statice"
+ },
+ {
+  "name": "Eucalyptus",
+  "category": "Daun",
+  "gameType": "leaf",
+  "price": 6000,
+  "assetKey": "leaf-eucalyptus"
+ },
+ {
+  "name": "Limonium",
+  "category": "Daun",
+  "gameType": "leaf",
+  "price": 7000,
+  "assetKey": "leaf-limonium"
+ },
+ {
+  "name": "Ruscus",
+  "category": "Daun",
+  "gameType": "leaf",
+  "price": 5000,
+  "assetKey": "leaf-ruscus"
+ },
+ {
+  "name": "Pita Pink",
+  "category": "Pita",
+  "gameType": "ribbon",
+  "price": 5000,
+  "assetKey": "ribbon-pita-pink"
+ },
+ {
+  "name": "Pita Merah",
+  "category": "Pita",
+  "gameType": "ribbon",
+  "price": 6000,
+  "assetKey": "ribbon-pita-merah"
+ },
+ {
+  "name": "Pita Cream",
+  "category": "Pita",
+  "gameType": "ribbon",
+  "price": 5000,
+  "assetKey": "ribbon-pita-cream"
+ },
+ {
+  "name": "Pita Biru",
+  "category": "Pita",
+  "gameType": "ribbon",
+  "price": 6000,
+  "assetKey": "ribbon-pita-biru"
+ },
+ {
+  "name": "Pita Putih",
+  "category": "Pita",
+  "gameType": "ribbon",
+  "price": 5000,
+  "assetKey": "ribbon-pita-putih"
+ },
+ {
+  "name": "Boneka Wisuda",
+  "category": "Aksesori",
+  "gameType": "acc",
+  "price": 35000,
+  "assetKey": "acc-boneka-wisuda"
+ },
+ {
+  "name": "Kartu Ucapan Bunga",
+  "category": "Aksesori",
+  "gameType": "acc",
+  "price": 5000,
+  "assetKey": "acc-kartu-ucapan-bunga"
+ },
+ {
+  "name": "Kartu Ucapan Tulip",
+  "category": "Aksesori",
+  "gameType": "acc",
+  "price": 5000,
+  "assetKey": "acc-kartu-ucapan-tulip"
+ },
+ {
+  "name": "Kartu Ucapan Pita",
+  "category": "Aksesori",
+  "gameType": "acc",
+  "price": 5000,
+  "assetKey": "acc-kartu-ucapan-pita"
+ },
+ {
+  "name": "Kertas Pink",
+  "category": "Pembungkus",
+  "gameType": "paper",
+  "price": 10000,
+  "assetKey": "paper-pink"
+ },
+ {
+  "name": "Kertas Hijau",
+  "category": "Pembungkus",
+  "gameType": "paper",
+  "price": 10000,
+  "assetKey": "paper-hijau"
+ },
+ {
+  "name": "Kertas Krem",
+  "category": "Pembungkus",
+  "gameType": "paper",
+  "price": 10000,
+  "assetKey": "paper-krem"
+ },
+ {
+  "name": "Hitam Tulle",
+  "category": "Pembungkus",
+  "gameType": "wrapping",
+  "price": 25000,
+  "assetKey": "wrapping-hitam-tulle"
+ },
+ {
+  "name": "Hijau Sage",
+  "category": "Pembungkus",
+  "gameType": "wrapping",
+  "price": 22000,
+  "assetKey": "wrapping-hijau-sage"
+ },
+ {
+  "name": "Pink Fuchsia",
+  "category": "Pembungkus",
+  "gameType": "wrapping",
+  "price": 22000,
+  "assetKey": "wrapping-pink-fuchsia"
+ },
+ {
+  "name": "Krem Pita",
+  "category": "Pembungkus",
+  "gameType": "wrapping",
+  "price": 20000,
+  "assetKey": "wrapping-krem-pita"
+ },
+ {
+  "name": "Kraft Natural",
+  "category": "Pembungkus",
+  "gameType": "wrapping",
+  "price": 15000,
+  "assetKey": "wrapping-kraft-natural"
+ }
+]
