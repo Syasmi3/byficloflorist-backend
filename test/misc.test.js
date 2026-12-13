@@ -2,6 +2,16 @@ import { api, adminToken, assert, makeProduct, query, register, setup, tag, test
 
 setup()
 
+async function withoutAiService(callback) {
+  const url = process.env.AI_SERVICE_URL
+  delete process.env.AI_SERVICE_URL
+  try {
+    return await callback()
+  } finally {
+    if (url !== undefined) process.env.AI_SERVICE_URL = url
+  }
+}
+
 test('akun: validasi daftar, login salah, /me, ubah profil & kata sandi', async () => {
   const bad = await api('POST', '/auth/register', { body: { email: 'x', password: 'short' } })
   assert.equal(bad.status, 400)
@@ -44,14 +54,14 @@ test('chatbot: intent dari dataset AI, eskalasi WhatsApp, status pesanan milik s
   assert.equal(cut.whatsappUrl, undefined)
 
   // tidak dikenal → serahkan ke admin
-  const unk = await ask('zzz qqq www')
+  const unk = await withoutAiService(() => ask('zzz qqq www'))
   assert.equal(unk.source, 'handoff')
   assert.match(unk.whatsappUrl, /wa\.me/)
   assert.equal((await api('POST', '/chat/message', { body: { message: '' } })).status, 400)
 
   // tombol WhatsApp dimatikan di Pengaturan → tidak ada tautan
   await api('PUT', '/admin/settings', { token: admin, body: { whatsappEnabled: false } })
-  assert.equal((await ask('zzz qqq www')).whatsappUrl, undefined)
+  assert.equal((await withoutAiService(() => ask('zzz qqq www'))).whatsappUrl, undefined)
   await api('PUT', '/admin/settings', { token: admin, body: { whatsappEnabled: true } })
 
   // cek status: tamu diminta login, pemilik melihat statusnya, orang lain tidak
@@ -64,6 +74,73 @@ test('chatbot: intent dari dataset AI, eskalasi WhatsApp, status pesanan milik s
   assert.match((await ask(`cek ${o.orderNumber} dong`, cust)).reply, /Menunggu Pembayaran/)
   assert.match((await ask(`status ${o.orderNumber}`, other)).reply, /tidak ditemukan/)
   assert.ok((await query('SELECT count(*)::int n FROM chat_logs')).rows[0].n > 0, 'percakapan tersimpan')
+})
+
+test('chatbot: kontrak layanan AI, isolasi sesi, dan fallback timeout', async () => {
+  const originalFetch = globalThis.fetch
+  const originalSetTimeout = globalThis.setTimeout
+  const originalUrl = process.env.AI_SERVICE_URL
+  const originalKey = process.env.AI_SERVICE_KEY
+  const aiUrl = 'http://ai-contract-test.local'
+  const calls = []
+  let mockMode = 'success'
+  let timeoutDelay
+
+  process.env.AI_SERVICE_URL = aiUrl
+  process.env.AI_SERVICE_KEY = 'test-key-must-not-be-sent'
+  globalThis.fetch = async (input, init) => {
+    if (String(input) === `${aiUrl}/chat`) {
+      calls.push({ input: String(input), init, body: JSON.parse(init.body) })
+      if (mockMode === 'timeout') {
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('mock timeout')), { once: true })
+        })
+      }
+      return Response.json({ jawaban: 'Jawaban dari AI mock' })
+    }
+    return originalFetch(input, init)
+  }
+
+  try {
+    const firstCustomer = await register(`ai1-${tag}@test.local`, 'AI 1')
+    const secondCustomer = await register(`ai2-${tag}@test.local`, 'AI 2')
+    const ask = (token, message, sessionId) =>
+      api('POST', '/chat/message', { token, body: { message, sessionId } })
+
+    const first = await ask(firstCustomer, 'pertanyaan unik pertama', 'percakapan-sama')
+    const second = await ask(secondCustomer, 'pertanyaan unik kedua', 'percakapan-sama')
+    assert.equal(first.status, 200)
+    assert.equal(first.d.reply, 'Jawaban dari AI mock')
+    assert.equal(first.d.sessionId, 'percakapan-sama')
+    assert.equal(second.d.sessionId, 'percakapan-sama')
+    assert.deepEqual(Object.keys(calls[0].body).sort(), ['pesan', 'session_id'])
+    assert.equal(calls[0].input, `${aiUrl}/chat`)
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.headers.authorization, undefined)
+
+    mockMode = 'timeout'
+    globalThis.setTimeout = (callback, delay, ...args) => {
+      if (delay === 8_000) {
+        timeoutDelay = delay
+        return originalSetTimeout(callback, 0, ...args)
+      }
+      return originalSetTimeout(callback, delay, ...args)
+    }
+    const timedOut = await ask(firstCustomer, 'z'.repeat(500), 'percakapan-lain')
+    assert.equal(timedOut.status, 200)
+    assert.equal(timedOut.d.source, 'handoff')
+    assert.match(timedOut.d.reply, /belum paham maksudnya/)
+    assert.equal(calls[2].body.pesan.length, 500)
+    assert.equal(new Set(calls.map((call) => call.body.session_id)).size, 3)
+    assert.equal(timeoutDelay, 8_000)
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.setTimeout = originalSetTimeout
+    if (originalUrl === undefined) delete process.env.AI_SERVICE_URL
+    else process.env.AI_SERVICE_URL = originalUrl
+    if (originalKey === undefined) delete process.env.AI_SERVICE_KEY
+    else process.env.AI_SERVICE_KEY = originalKey
+  }
 })
 
 test('rekomendasi: validasi, hanya produk aktif & tersedia sesuai budget, riwayat inferensi tersimpan', async () => {
