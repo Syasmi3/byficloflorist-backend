@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { query } from '../db/pool.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { getSettings } from '../services/settings.js'
@@ -7,14 +8,23 @@ import { STATUS_LABEL } from '../services/notify.js'
 
 const QUICK_REPLIES = ['Cara pesan', 'Jam cut-off', 'Area pengiriman', 'Cek status pesanan', 'Hubungi admin']
 const ORDER_NO = /\bBF-?(\d{8})(\d{4})\b/i
+const AI_TIMEOUT_MS = 8_000
 
 const normalize = (s) => ` ${s.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ')} `
 const STOP = new Set(['yang', 'dan', 'atau', 'ini', 'itu', 'kak', 'dong', 'sih', 'aja', 'ada', 'apa', 'bisa', 'ga', 'gak', 'nggak', 'ya', 'di', 'ke', 'untuk', 'saya', 'aku', 'min'])
 const tokens = (s) => normalize(s).split(' ').filter((w) => w.length > 2 && !STOP.has(w))
+const scopedSessionId = (sessionId, userId) =>
+  createHash('sha256').update(`${userId ?? 'guest'}:${sessionId}`).digest('hex')
 
 // Tautan WhatsApp admin; null bila fitur dimatikan di Pengaturan toko.
 const waUrl = (s, text = 'Halo by.Ficlo, saya butuh bantuan.') =>
   s.whatsapp_enabled ? `https://wa.me/${s.whatsapp_number}?text=${encodeURIComponent(text)}` : null
+const ruleFallback = (settings, degraded = false) => ({
+  reply: 'Maaf, aku belum paham maksudnya. Admin kami siap membantu lewat WhatsApp.',
+  source: 'handoff',
+  ...(degraded && { degraded: true }),
+  ...(waUrl(settings) && { whatsappUrl: waUrl(settings) }),
+})
 
 async function statusReply(user, raw, settings) {
   if (!user) return { reply: 'Silakan masuk (login) dulu supaya aku bisa mengecek status pesananmu.', source: 'rule', requiresLogin: true }
@@ -69,6 +79,7 @@ async function logTurn(sessionId, userId, userText, reply) {
 
 export const message = asyncHandler(async (req, res) => {
   const { message: text, sessionId } = req.body
+  const sessionKey = scopedSessionId(sessionId, req.user?.id)
   const settings = await getSettings()
   const norm = normalize(text)
   let reply
@@ -83,22 +94,25 @@ export const message = asyncHandler(async (req, res) => {
     if (faq) {
       reply = { reply: faq.answer, source: 'rule', faqId: faq.id, ...(faq.escalate && waUrl(settings) && { whatsappUrl: waUrl(settings) }) }
     } else if (aiConfigured()) {
-      const history = (await query('SELECT role, message AS text FROM chat_logs WHERE session_id = $1 ORDER BY id DESC LIMIT 6', [sessionId])).rows.reverse()
+      const history = (await query('SELECT role, message AS text FROM chat_logs WHERE session_id = $1 ORDER BY id DESC LIMIT 6', [sessionKey])).rows.reverse()
       const started = Date.now()
       try {
-        const out = await callService(process.env.AI_SERVICE_URL, process.env.AI_SERVICE_KEY, '/chat', { message: text, history, userId: req.user?.id })
-        if (typeof out?.answer !== 'string' || !out.answer) throw new Error('Jawaban kosong dari layanan AI')
-        await logInference({ userId: req.user?.id, kind: 'chat', input: { message: text }, output: out, source: 'ai-service', latencyMs: Date.now() - started })
-        reply = { reply: out.answer, source: 'ai', ...(out.handoff && waUrl(settings) && { whatsappUrl: waUrl(settings) }) }
+        const out = await callService(process.env.AI_SERVICE_URL, null, '/chat', {
+          pesan: text.slice(0, 500),
+          session_id: sessionKey,
+        }, AI_TIMEOUT_MS)
+        if (typeof out?.jawaban !== 'string' || !out.jawaban) throw new Error('Jawaban kosong dari layanan AI')
+        await logInference({ userId: req.user?.id, kind: 'chat', input: { pesan: text.slice(0, 500) }, output: out, source: 'ai-service', latencyMs: Date.now() - started })
+        reply = { reply: out.jawaban, source: 'ai' }
       } catch (err) {
-        await logInference({ userId: req.user?.id, kind: 'chat', input: { message: text }, source: 'ai-service', latencyMs: Date.now() - started, error: err.message })
-        reply = { reply: 'Maaf, aku belum bisa menjawab itu sekarang. Admin kami siap membantu lewat WhatsApp.', source: 'handoff', degraded: true, ...(waUrl(settings) && { whatsappUrl: waUrl(settings) }) }
+        await logInference({ userId: req.user?.id, kind: 'chat', input: { pesan: text.slice(0, 500) }, source: 'ai-service', latencyMs: Date.now() - started, error: err.message })
+        reply = ruleFallback(settings, true)
       }
     } else {
-      reply = { reply: 'Maaf, aku belum paham maksudnya. Admin kami siap membantu lewat WhatsApp.', source: 'handoff', ...(waUrl(settings) && { whatsappUrl: waUrl(settings) }) }
+      reply = ruleFallback(settings)
     }
   }
 
-  await logTurn(sessionId, req.user?.id, text, reply)
+  await logTurn(sessionKey, req.user?.id, text, reply)
   res.json({ status: 'success', data: { sessionId, ...reply, quickReplies: QUICK_REPLIES } })
 })
