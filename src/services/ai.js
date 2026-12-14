@@ -1,12 +1,7 @@
 import { query } from '../db/pool.js'
 
 /*
- * KONTRAK DENGAN TIM GEN AI & DATA SCIENCE (usulan, sesuaikan lalu sepakati bersama):
- *
- * Chatbot AI   POST {AI_SERVICE_URL}/chat
- *   Header : Authorization: Bearer {AI_SERVICE_KEY}
- *   Body   : { message: string, history: [{ role: "user"|"bot", text }], userId?: string }
- *   200    : { answer: string, handoff?: boolean, outOfScope?: boolean }
+ * Chatbot AI mengikuti docs/ai-chatbot-contract.md:
  *
  * Rekomendasi  POST {DS_SERVICE_URL}/recommend
  *   Header : Authorization: Bearer {DS_SERVICE_KEY}
@@ -18,9 +13,9 @@ import { query } from '../db/pool.js'
 
 const TIMEOUT_MS = 10_000
 
-export async function callService(baseUrl, key, path, body) {
+export async function callService(baseUrl, key, path, body, timeoutMs = TIMEOUT_MS) {
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
     const res = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
       method: 'POST',
