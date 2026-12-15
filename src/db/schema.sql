@@ -283,7 +283,7 @@ ALTER TABLE inventory_items ADD CONSTRAINT inventory_items_game_type_check
 CREATE UNIQUE INDEX IF NOT EXISTS inventory_asset_key_idx ON inventory_items (asset_key) WHERE asset_key IS NOT NULL;
 
 ALTER TABLE files DROP CONSTRAINT IF EXISTS files_kind_check;
-ALTER TABLE files ADD CONSTRAINT files_kind_check CHECK (kind IN ('payment_proof','product_image','inventory_image'));
+ALTER TABLE files ADD CONSTRAINT files_kind_check CHECK (kind IN ('payment_proof','product_image','inventory_image','avatar'));
 
 ALTER TABLE bouquet_designs ADD COLUMN IF NOT EXISTS layout     JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE bouquet_designs ADD COLUMN IF NOT EXISTS thumbnail  TEXT;
@@ -383,3 +383,6 @@ ALTER TABLE faqs ADD COLUMN IF NOT EXISTS category   TEXT;
 ALTER TABLE faqs ADD COLUMN IF NOT EXISTS variations TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE faqs ADD COLUMN IF NOT EXISTS escalate   BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE faqs ADD COLUMN IF NOT EXISTS active     BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Foto profil pengguna (pelanggan & admin). Menyimpan URL publik /api/v1/files/:id.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT;

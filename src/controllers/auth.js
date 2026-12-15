@@ -7,7 +7,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { consumeOtp, issueOtp } from '../services/otp.js'
 import { sendOtpEmail } from '../services/mailer.js'
 
-const publicUser = (u) => ({ id: u.id, email: u.email, role: u.role, name: u.name ?? null, phone: u.phone ?? null })
+const publicUser = (u) => ({ id: u.id, email: u.email, role: u.role, name: u.name ?? null, phone: u.phone ?? null, avatar: u.avatar ?? null })
 
 const signAccessToken = (user) =>
   jwt.sign({ typ: 'access' }, env.jwtSecret, { subject: user.id, expiresIn: env.jwtExpiresIn })
@@ -150,9 +150,35 @@ export const updateMe = asyncHandler(async (req, res) => {
   const { rows } = await query(
     `UPDATE users SET name = CASE WHEN $2::boolean THEN $3 ELSE name END,
                       phone = CASE WHEN $4::boolean THEN $5 ELSE phone END, updated_at = now()
-      WHERE id = $1 RETURNING id, email, role, name, phone`,
+      WHERE id = $1 RETURNING id, email, role, name, phone, avatar`,
     [req.user.id, name !== undefined, name || null, phone !== undefined, phone || null]
   )
+  ok(res, { data: { user: publicUser(rows[0]) } })
+})
+
+const absoluteUrl = (req, path) => `${process.env.PUBLIC_API_URL ?? `${req.protocol}://${req.get('host')}`}${path}`
+const avatarFileId = (url) => url?.match(/\/files\/([0-9a-f-]{36})$/i)?.[1] ?? null
+
+// Ganti foto profil: simpan file baru, pasang ke user, lalu hapus file lama.
+export const uploadAvatar = asyncHandler(async (req, res) => {
+  const old = avatarFileId(req.user.avatar)
+  const f = await query(`INSERT INTO files (kind, mime, size, data, owner_id) VALUES ('avatar',$1,$2,$3,$4) RETURNING id`,
+    [req.file.mime, req.file.buffer.length, req.file.buffer, req.user.id])
+  const { rows } = await query(
+    'UPDATE users SET avatar = $2, updated_at = now() WHERE id = $1 RETURNING id, email, role, name, phone, avatar',
+    [req.user.id, absoluteUrl(req, `/api/v1/files/${f.rows[0].id}`)]
+  )
+  if (old) await query(`DELETE FROM files WHERE id = $1 AND kind = 'avatar' AND owner_id = $2`, [old, req.user.id])
+  ok(res, { data: { user: publicUser(rows[0]) } })
+})
+
+export const removeAvatar = asyncHandler(async (req, res) => {
+  const old = avatarFileId(req.user.avatar)
+  const { rows } = await query(
+    'UPDATE users SET avatar = NULL, updated_at = now() WHERE id = $1 RETURNING id, email, role, name, phone, avatar',
+    [req.user.id]
+  )
+  if (old) await query(`DELETE FROM files WHERE id = $1 AND kind = 'avatar' AND owner_id = $2`, [old, req.user.id])
   ok(res, { data: { user: publicUser(rows[0]) } })
 })
 

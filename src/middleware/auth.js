@@ -17,7 +17,7 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
   }
   if (payload.typ !== 'access') throw new AppError('Invalid token.', 401, { code: 'TOKEN_INVALID' })
 
-  const { rows } = await query('SELECT id, email, role, name, phone FROM users WHERE id = $1 AND verified = TRUE', [payload.sub])
+  const { rows } = await query('SELECT id, email, role, name, phone, avatar FROM users WHERE id = $1 AND verified = TRUE', [payload.sub])
   if (!rows[0]) throw new AppError('Account not found.', 401, { code: 'TOKEN_INVALID' })
   req.user = rows[0]
   next()
