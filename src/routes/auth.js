@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js'
 import * as c from '../controllers/auth.js'
 import * as v from '../validators/auth.js'
 import { updateMeSchema } from '../validators/app.js'
+import { singleFile } from '../middleware/upload.js'
 
 const router = Router()
 
@@ -27,6 +28,9 @@ router.post('/forgot-password', validate(v.forgotPasswordSchema), c.forgotPasswo
 router.post('/reset-password', validate(v.resetPasswordSchema), c.resetPassword)
 router.get('/me', requireAuth, c.me)
 router.patch('/me', requireAuth, validate(updateMeSchema), c.updateMe)
+// Foto profil: JPG/PNG/WEBP maks. 2 MB (dicek dari isi file, bukan ekstensi).
+router.post('/me/avatar', requireAuth, singleFile('avatar', ['image/jpeg', 'image/png', 'image/webp'], 2 * 1024 * 1024, 'foto profil'), c.uploadAvatar)
+router.delete('/me/avatar', requireAuth, c.removeAvatar)
 router.post('/change-password', requireAuth, validate(v.changePasswordSchema), c.changePassword)
 
 export default router
