@@ -26,6 +26,8 @@ router.post('/login', validate(v.loginSchema), c.login)
 router.post('/admin/login', validate(v.loginSchema), c.adminLogin)
 router.post('/forgot-password', validate(v.forgotPasswordSchema), c.forgotPassword)
 router.post('/reset-password', validate(v.resetPasswordSchema), c.resetPassword)
+router.get('/google', c.googleStart)
+router.get('/google/callback', c.googleCallback)
 router.get('/me', requireAuth, c.me)
 router.patch('/me', requireAuth, validate(updateMeSchema), c.updateMe)
 // Foto profil: JPG/PNG/WEBP maks. 2 MB (dicek dari isi file, bukan ekstensi).

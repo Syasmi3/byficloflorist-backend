@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
@@ -193,3 +194,90 @@ export const changePassword = asyncHandler(async (req, res) => {
   await query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [req.user.id, await bcrypt.hash(password, 12)])
   ok(res, { message: 'Password updated.' })
 })
+
+// ---------------------------------------------------------------------------
+// Login Google (OAuth 2.0, alur authorization code).
+// 1. GET /auth/google            -> diarahkan ke halaman pilih akun Google
+// 2. GET /auth/google/callback   -> tukar code, cek identitas, buat/temukan user,
+//    lalu kembali ke FRONTEND_URL/auth/google/callback#token=<JWT>
+// ---------------------------------------------------------------------------
+const googleRedirectUri = (req) =>
+  env.google.redirectUri || `${req.protocol}://${req.get('host')}/api/v1/auth/google/callback`
+
+const backToSignIn = (res, reason) =>
+  res.redirect(`${env.frontendUrl}/signin?google_error=${encodeURIComponent(reason)}`)
+
+export const googleStart = (req, res) => {
+  if (!env.google.clientId || !env.google.clientSecret) return backToSignIn(res, 'not_configured')
+  const state = jwt.sign({ typ: 'gstate', n: crypto.randomBytes(8).toString('hex') }, env.jwtSecret, { expiresIn: '10m' })
+  const params = new URLSearchParams({
+    client_id: env.google.clientId,
+    redirect_uri: googleRedirectUri(req),
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  })
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
+}
+
+export const googleCallback = async (req, res) => {
+  try {
+    const { code, state, error } = req.query
+    if (error) return backToSignIn(res, 'cancelled')
+    if (!code || !state) return backToSignIn(res, 'invalid')
+
+    const st = jwt.verify(String(state), env.jwtSecret)
+    if (st.typ !== 'gstate') return backToSignIn(res, 'invalid')
+
+    // Tukar authorization code dengan token Google.
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: env.google.clientId,
+        client_secret: env.google.clientSecret,
+        redirect_uri: googleRedirectUri(req),
+        grant_type: 'authorization_code',
+      }),
+    })
+    const tokens = await tokenRes.json()
+    if (!tokenRes.ok || !tokens.id_token) {
+      console.error('Google token exchange gagal:', tokens.error, tokens.error_description)
+      return backToSignIn(res, 'exchange_failed')
+    }
+
+    // Google memeriksa tanda tangan id_token; kita cek tujuan, penerbit, dan email.
+    const infoRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokens.id_token)}`)
+    const info = await infoRes.json()
+    const issuerOk = ['accounts.google.com', 'https://accounts.google.com'].includes(info.iss)
+    if (!infoRes.ok || info.aud !== env.google.clientId || !issuerOk) return backToSignIn(res, 'invalid')
+    if (String(info.email_verified) !== 'true' || !info.email) return backToSignIn(res, 'email_unverified')
+
+    const email = String(info.email).toLowerCase()
+    let user = await findUser(email)
+    if (user) {
+      // Email sudah diverifikasi Google, jadi akun yang belum verifikasi OTP ikut aktif.
+      const { rows } = await query(
+        'UPDATE users SET verified = TRUE, name = COALESCE(name, $2), updated_at = now() WHERE id = $1 RETURNING *',
+        [user.id, info.name || null]
+      )
+      user = rows[0]
+    } else {
+      // Akun baru dari Google: password acak (tetap bisa diatur lewat "Forgot password").
+      const randomHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12)
+      const { rows } = await query(
+        'INSERT INTO users (email, password_hash, verified, name) VALUES ($1, $2, TRUE, $3) RETURNING *',
+        [email, randomHash, info.name || null]
+      )
+      user = rows[0]
+    }
+
+    // Token dikirim lewat fragment (#) supaya tidak tercatat di log server.
+    res.redirect(`${env.frontendUrl}/auth/google/callback#token=${encodeURIComponent(signAccessToken(user))}`)
+  } catch (err) {
+    console.error('Login Google gagal:', err.message)
+    backToSignIn(res, 'failed')
+  }
+}

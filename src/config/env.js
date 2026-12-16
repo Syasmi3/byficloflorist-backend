@@ -21,6 +21,16 @@ export const env = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  // Login Google (OAuth). Kosong = tombol Google mengarah ke halaman sign in dengan pesan error.
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID ?? '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+    // Contoh: https://byficloflorist-backend.vercel.app/api/v1/auth/google/callback
+    // Kosong = dibentuk otomatis dari alamat request.
+    redirectUri: process.env.GOOGLE_REDIRECT_URI ?? '',
+  },
+  // Alamat frontend tujuan setelah login Google, mis. https://byficloflorist.vercel.app
+  frontendUrl: (process.env.FRONTEND_URL ?? 'http://localhost:5173').replace(/\/+$/, ''),
   smtp: {
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT ?? 587),
