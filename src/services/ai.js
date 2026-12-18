@@ -17,7 +17,7 @@ export async function callService(baseUrl, key, path, body, timeoutMs = TIMEOUT_
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
+    const res = await fetch(`${baseUrl.trim().replace(/\/+$/, '')}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) },
       body: JSON.stringify(body),
@@ -30,8 +30,8 @@ export async function callService(baseUrl, key, path, body, timeoutMs = TIMEOUT_
   }
 }
 
-export const aiConfigured = () => Boolean(process.env.AI_SERVICE_URL)
-export const dsConfigured = () => Boolean(process.env.DS_SERVICE_URL)
+export const aiConfigured = () => Boolean(process.env.AI_SERVICE_URL?.trim())
+export const dsConfigured = () => Boolean(process.env.DS_SERVICE_URL?.trim())
 
 // Simpan riwayat inferensi (berhasil maupun gagal) ke database.
 export async function logInference({ userId, kind, input, output, source, latencyMs, error }) {
