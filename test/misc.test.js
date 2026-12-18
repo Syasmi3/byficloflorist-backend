@@ -143,6 +143,79 @@ test('chatbot: kontrak layanan AI, isolasi sesi, dan fallback timeout', async ()
   }
 })
 
+test('chatbot: rekomendasi ke AI multi-turn, FAQ umum & fallback tetap jalan', async () => {
+  const originalFetch = globalThis.fetch
+  const originalUrl = process.env.AI_SERVICE_URL
+  const aiUrl = 'http://ai-rec-test.local'
+  const aiCalls = []
+
+  process.env.AI_SERVICE_URL = aiUrl
+  globalThis.fetch = async (input, init) => {
+    if (String(input) === `${aiUrl}/chat`) {
+      const body = JSON.parse(init.body)
+      aiCalls.push(body)
+      if (/rekomendasi/i.test(body.pesan)) {
+        return Response.json({
+          jawaban: 'Kakak mau gaya buket yang seperti apa? (romantis, manis, elegan). Kalau belum tahu, ketik saja "bebas".',
+        })
+      }
+      if (/romantis/i.test(body.pesan)) {
+        return Response.json({ jawaban: 'Untuk acara apa dan berapa budget Kakak?' })
+      }
+      return Response.json({ jawaban: 'Berikut rekomendasi buket romantis untuk wisuda di bawah Rp 300.000.' })
+    }
+    return originalFetch(input, init)
+  }
+
+  try {
+    const cust = await register(`rec-${tag}@test.local`, 'Rec User')
+    const ask = (message, sessionId) =>
+      api('POST', '/chat/message', { token: cust, body: { message, sessionId } })
+
+    // 1. Permintaan rekomendasi diteruskan ke AI (tidak dicegat FAQ int-013)
+    const turn1 = await ask('Rekomendasi buket budget 300 ribu dong', 'sesi-rec-1')
+    assert.equal(turn1.status, 200)
+    assert.equal(turn1.d.source, 'ai')
+    assert.match(turn1.d.reply, /gaya buket/)
+
+    // 2. Jawaban lanjutan "romantis" & "harga 300 ribu untuk wisuda" tetap di sesi AI yang sama
+    const turn2 = await ask('romantis', 'sesi-rec-1')
+    assert.equal(turn2.d.source, 'ai')
+    assert.match(turn2.d.reply, /budget/)
+
+    const turn3 = await ask('harga 300 ribu untuk wisuda', 'sesi-rec-1')
+    assert.equal(turn3.d.source, 'ai')
+    assert.match(turn3.d.reply, /Rp 300\.000/)
+
+    assert.equal(aiCalls.length, 3)
+    assert.equal(new Set(aiCalls.map((c) => c.session_id)).size, 1)
+
+    // 3. FAQ umum & quick reply tetap dijawab FAQ lokal tanpa memanggil AI
+    const priceFaq = await ask('Buket wisuda harganya berapa?', 'sesi-rec-1')
+    assert.equal(priceFaq.d.source, 'rule')
+    assert.equal(priceFaq.d.faqId, 'int-003')
+
+    const cutoffFaq = await ask('Jam cut-off', 'sesi-rec-1')
+    assert.equal(cutoffFaq.d.source, 'rule')
+    assert.equal(cutoffFaq.d.faqId, 'int-010')
+    assert.equal(aiCalls.length, 3)
+
+    // 4. Handoff WhatsApp tetap berfungsi
+    const handoff = await ask('Hubungi admin', 'sesi-rec-1')
+    assert.equal(handoff.d.source, 'handoff')
+    assert.match(handoff.d.whatsappUrl, /^https:\/\/wa\.me\//)
+
+    // 5. Jika AI_SERVICE_URL tidak diset, rekomendasi jatuh ke FAQ int-013
+    const fallback = await withoutAiService(() => ask('Rekomendasi buket budget 300 ribu dong', 'sesi-rec-2'))
+    assert.equal(fallback.d.source, 'rule')
+    assert.equal(fallback.d.faqId, 'int-013')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalUrl === undefined) delete process.env.AI_SERVICE_URL
+    else process.env.AI_SERVICE_URL = originalUrl
+  }
+})
+
 test('rekomendasi: validasi, hanya produk aktif & tersedia sesuai budget, riwayat inferensi tersimpan', async () => {
   const admin = await adminToken()
   assert.equal((await api('POST', '/recommendations', { body: {} })).status, 400)

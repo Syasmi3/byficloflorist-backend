@@ -7,14 +7,81 @@ import { sweepOrders } from '../services/orders.js'
 import { STATUS_LABEL } from '../services/notify.js'
 
 const QUICK_REPLIES = ['Cara pesan', 'Jam cut-off', 'Area pengiriman', 'Cek status pesanan', 'Hubungi admin']
+const QUICK_REPLY_SET = new Set(QUICK_REPLIES.map((q) => q.toLowerCase()))
 const ORDER_NO = /\bBF-?(\d{8})(\d{4})\b/i
 const AI_TIMEOUT_MS = 8_000
+const RECOMMENDATION_WORDS =
+  /\b(rekomendasi\w*|rekomen\w*|recommend\w*|saran\w*|suggest\w*|pilihin|pilihkan|pilihkin|bingung|enaknya|cocoknya|bagusnya|budget|bajet)\b/
+const RECOMMENDATION_TOPIC =
+  /\b(cocok|kado|hadiah|ulang tahun|ultah|anniversary|hari jadi|valentine|pacar|pasangan|ibu|mama|sahabat|teman)\b/
+const NON_RECOMMENDATION_QUERY =
+  /\b(harga\w*|pricelist|ongkir|ongkos|biaya kirim|diskon|promo|voucher|nego|berapa hari|berapa lama|lama pengerjaan|waktu pengerjaan|cut-off|cutoff|buka|tutup|jam operasional|ready|stok|stock|status pesanan|lacak|tracking|batal\w*|cancel|refund|komplain|rusak|layu|pickup|ambil sendiri|ambil di|create your bouquet|game|h-\d+|keburu|borongan|pesan banyak)\b/
 
 const normalize = (s) => ` ${s.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ')} `
 const STOP = new Set(['yang', 'dan', 'atau', 'ini', 'itu', 'kak', 'dong', 'sih', 'aja', 'ada', 'apa', 'bisa', 'ga', 'gak', 'nggak', 'ya', 'di', 'ke', 'untuk', 'saya', 'aku', 'min'])
 const tokens = (s) => normalize(s).split(' ').filter((w) => w.length > 2 && !STOP.has(w))
 const scopedSessionId = (sessionId, userId) =>
   createHash('sha256').update(`${userId ?? 'guest'}:${sessionId}`).digest('hex')
+
+function isRecommendationRequest(text) {
+  const norm = normalize(text)
+  if (RECOMMENDATION_WORDS.test(norm)) return true
+  if (RECOMMENDATION_TOPIC.test(norm) && !NON_RECOMMENDATION_QUERY.test(norm)) return true
+  return false
+}
+
+function isAiAwaitingFollowUp(message = '') {
+  return /(\?|ketik saja|silakan (sebutkan|pilih|ketik|masukkan|isi)|mau (gaya|warna|acara|momen|budget)|berapa budget)/i.test(
+    message
+  )
+}
+
+async function getLastBotTurn(sessionKey) {
+  try {
+    const { rows } = await query(
+      `SELECT source, message FROM chat_logs WHERE session_id = $1 AND role = 'bot' ORDER BY id DESC LIMIT 1`,
+      [sessionKey]
+    )
+    return rows[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+async function callAiChat({ text, sessionKey, userId, settings }) {
+  const started = Date.now()
+  const pesan = text.slice(0, 500)
+  try {
+    const out = await callService(
+      process.env.AI_SERVICE_URL,
+      null,
+      '/chat',
+      { pesan, session_id: sessionKey },
+      AI_TIMEOUT_MS
+    )
+    const jawaban = typeof out?.jawaban === 'string' ? out.jawaban.trim() : ''
+    if (!jawaban) throw new Error('Jawaban kosong dari layanan AI')
+    await logInference({
+      userId,
+      kind: 'chat',
+      input: { pesan },
+      output: out,
+      source: 'ai-service',
+      latencyMs: Date.now() - started,
+    })
+    return { reply: jawaban, source: 'ai' }
+  } catch (err) {
+    await logInference({
+      userId,
+      kind: 'chat',
+      input: { pesan },
+      source: 'ai-service',
+      latencyMs: Date.now() - started,
+      error: err.message,
+    })
+    return ruleFallback(settings, true)
+  }
+}
 
 // Tautan WhatsApp admin; null bila fitur dimatikan di Pengaturan toko.
 const waUrl = (s, text = 'Halo by.Ficlo, saya butuh bantuan.') =>
@@ -90,26 +157,36 @@ export const message = asyncHandler(async (req, res) => {
   } else if (/\b(hubungi admin|chat admin|bicara admin|talk to admin|manusia|operator)\b/.test(norm)) {
     reply = { reply: 'Siap! Kamu bisa langsung chat admin kami lewat WhatsApp.', source: 'handoff', whatsappUrl: waUrl(settings) }
   } else {
-    const faq = await matchFaq(text)
-    if (faq) {
-      reply = { reply: faq.answer, source: 'rule', faqId: faq.id, ...(faq.escalate && waUrl(settings) && { whatsappUrl: waUrl(settings) }) }
-    } else if (aiConfigured()) {
-      const history = (await query('SELECT role, message AS text FROM chat_logs WHERE session_id = $1 ORDER BY id DESC LIMIT 6', [sessionKey])).rows.reverse()
-      const started = Date.now()
-      try {
-        const out = await callService(process.env.AI_SERVICE_URL, null, '/chat', {
-          pesan: text.slice(0, 500),
-          session_id: sessionKey,
-        }, AI_TIMEOUT_MS)
-        if (typeof out?.jawaban !== 'string' || !out.jawaban) throw new Error('Jawaban kosong dari layanan AI')
-        await logInference({ userId: req.user?.id, kind: 'chat', input: { pesan: text.slice(0, 500) }, output: out, source: 'ai-service', latencyMs: Date.now() - started })
-        reply = { reply: out.jawaban, source: 'ai' }
-      } catch (err) {
-        await logInference({ userId: req.user?.id, kind: 'chat', input: { pesan: text.slice(0, 500) }, source: 'ai-service', latencyMs: Date.now() - started, error: err.message })
-        reply = ruleFallback(settings, true)
-      }
+    const isQuickReply = QUICK_REPLY_SET.has(text.trim().toLowerCase())
+    const aiEnabled = aiConfigured()
+    const lastBotTurn = aiEnabled && !isQuickReply ? await getLastBotTurn(sessionKey) : null
+    const continuingAiSession = Boolean(
+      lastBotTurn && lastBotTurn.source === 'ai' && isAiAwaitingFollowUp(lastBotTurn.message)
+    )
+
+    if (aiEnabled && !isQuickReply && (isRecommendationRequest(text) || continuingAiSession)) {
+      reply = await callAiChat({ text, sessionKey, userId: req.user?.id, settings })
     } else {
-      reply = ruleFallback(settings)
+      const faq = await matchFaq(text)
+      if (faq && !(aiEnabled && faq.id === 'int-013')) {
+        reply = {
+          reply: faq.answer,
+          source: 'rule',
+          faqId: faq.id,
+          ...(faq.escalate && waUrl(settings) && { whatsappUrl: waUrl(settings) }),
+        }
+      } else if (aiEnabled) {
+        reply = await callAiChat({ text, sessionKey, userId: req.user?.id, settings })
+      } else if (faq) {
+        reply = {
+          reply: faq.answer,
+          source: 'rule',
+          faqId: faq.id,
+          ...(faq.escalate && waUrl(settings) && { whatsappUrl: waUrl(settings) }),
+        }
+      } else {
+        reply = ruleFallback(settings)
+      }
     }
   }
 

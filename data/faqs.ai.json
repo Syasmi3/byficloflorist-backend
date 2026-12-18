@@ -338,8 +338,8 @@
       "pilihin",
       "enaknya"
     ],
-    "answer": "Halo Kak! Kakak bisa pakai fitur Tanya Rekomendasi di website: masukkan budget, tema, dan momen (misalnya wisuda atau hadiah), lalu kami sarankan buket yang sesuai. Pastikan semua kolom terisi ya Kak. Kalau masih bingung, admin kami siap membantu via WhatsApp.",
-    "escalate": false,
+    "answer": "Halo Kak! Untuk rekomendasi buket, Kakak bisa lihat pilihan lengkap di Katalog website (tersedia filter kategori, warna, ukuran, dan rentang harga) atau rangkai sendiri di Create Your Bouquet. Jika ingin dibantu memilihkan langsung sesuai budget dan momen, silakan hubungi admin kami via WhatsApp ya!",
+    "escalate": true,
     "active": true
   },
   {
